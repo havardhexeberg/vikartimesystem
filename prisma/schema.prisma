@@ -1,0 +1,307 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  VIKAR
+  SCHOOL_ADMIN
+  SUPER_ADMIN
+}
+
+enum DocumentType {
+  POLICE_CERTIFICATE
+  TEACHING_CERTIFICATE
+  DEGREE
+  OTHER
+}
+
+enum PositionStatus {
+  OPEN
+  BOOKED
+  COMPLETED
+  CANCELLED
+}
+
+enum BookingStatus {
+  PENDING
+  CONFIRMED
+  COMPLETED
+  CANCELLED
+}
+
+model User {
+  id            String    @id @default(cuid())
+  email         String    @unique
+  name          String
+  phone         String?
+  password      String    // Hashed
+  role          UserRole
+  emailVerified DateTime?
+  image         String?
+
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  // Relations
+  vikarProfile    VikarProfile?
+  schoolAdmins    SchoolAdmin[]
+  notifications   Notification[]
+
+  @@index([email])
+}
+
+model VikarProfile {
+  id              String   @id @default(cuid())
+  userId          String   @unique
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  // Personal info
+  bio             String?
+  address         String?
+  postalCode      String?
+  city            String?
+
+  // Preferences
+  maxRadius       Int      @default(50) // km
+  latitude        Float?
+  longitude       Float?
+
+  // Status
+  isVerified      Boolean  @default(false)
+  isActive        Boolean  @default(true)
+  rating          Float?   @default(0)
+  totalBookings   Int      @default(0)
+  stillingskode   String?  // Position code based on education (e.g., "LK01", "LK02", etc.)
+
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  // Relations
+  qualifications  Qualification[]
+  availability    Availability[]
+  documents       Document[]
+  bookings        Booking[]
+  preferredSchools PreferredSchool[]
+  reviews         Review[]
+
+  @@index([userId])
+  @@index([latitude, longitude])
+}
+
+model Qualification {
+  id          String   @id @default(cuid())
+  vikarId     String
+  vikar       VikarProfile @relation(fields: [vikarId], references: [id], onDelete: Cascade)
+
+  subject     String   // e.g., "Matematikk", "Norsk", "Engelsk"
+  level       String?  // e.g., "Grunnskole", "Ungdomsskole", "Videregående"
+  institution String?  // Where they studied
+  yearObtained Int?
+
+  createdAt   DateTime @default(now())
+
+  @@index([vikarId])
+  @@index([subject])
+}
+
+model Document {
+  id          String       @id @default(cuid())
+  vikarId     String
+  vikar       VikarProfile @relation(fields: [vikarId], references: [id], onDelete: Cascade)
+
+  type        DocumentType
+  fileName    String
+  fileUrl     String
+  isVerified  Boolean      @default(false)
+  verifiedAt  DateTime?
+  expiresAt   DateTime?
+
+  uploadedAt  DateTime     @default(now())
+
+  @@index([vikarId])
+}
+
+model Availability {
+  id          String   @id @default(cuid())
+  vikarId     String
+  vikar       VikarProfile @relation(fields: [vikarId], references: [id], onDelete: Cascade)
+
+  date        DateTime @db.Date
+  isAvailable Boolean  @default(true)
+  notes       String?
+
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([vikarId, date])
+  @@index([vikarId, date])
+}
+
+model School {
+  id            String   @id @default(cuid())
+  name          String
+  address       String
+  postalCode    String
+  city          String
+  phone         String?
+  email         String?
+
+  latitude      Float?
+  longitude     Float?
+
+  organizationNumber String? @unique
+
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  // Relations
+  admins        SchoolAdmin[]
+  positions     Position[]
+  preferredBy   PreferredSchool[]
+  reviews       Review[]
+
+  @@index([city])
+  @@index([latitude, longitude])
+}
+
+model SchoolAdmin {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  schoolId  String
+  school    School   @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+
+  role      String   @default("admin") // admin, owner, etc.
+
+  createdAt DateTime @default(now())
+
+  @@unique([userId, schoolId])
+  @@index([userId])
+  @@index([schoolId])
+}
+
+model PreferredSchool {
+  id        String       @id @default(cuid())
+  vikarId   String
+  vikar     VikarProfile @relation(fields: [vikarId], references: [id], onDelete: Cascade)
+  schoolId  String
+  school    School       @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime     @default(now())
+
+  @@unique([vikarId, schoolId])
+  @@index([vikarId])
+  @@index([schoolId])
+}
+
+model Position {
+  id          String         @id @default(cuid())
+  schoolId    String
+  school      School         @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+
+  // Position details
+  title       String
+  description String?
+  subject     String         // e.g., "Matematikk"
+  grade       String?        // e.g., "5. klasse", "8-10"
+
+  // Timing
+  date        DateTime       @db.Date
+  startTime   String         // e.g., "08:00"
+  endTime     String         // e.g., "15:00"
+
+  // Requirements
+  requirements String?       // Special requirements
+
+  // Compensation
+  hourlyRate  Float?
+  totalPay    Float?
+
+  // Status
+  status      PositionStatus @default(OPEN)
+
+  // Metadata
+  createdById String?
+  publishedAt DateTime?
+  expiresAt   DateTime?
+
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+
+  // Relations
+  bookings    Booking[]
+
+  @@index([schoolId])
+  @@index([date])
+  @@index([status])
+  @@index([subject])
+}
+
+model Booking {
+  id          String        @id @default(cuid())
+  positionId  String
+  position    Position      @relation(fields: [positionId], references: [id], onDelete: Cascade)
+  vikarId     String
+  vikar       VikarProfile  @relation(fields: [vikarId], references: [id], onDelete: Cascade)
+
+  status      BookingStatus @default(CONFIRMED)
+
+  // Timestamps
+  bookedAt    DateTime      @default(now())
+  confirmedAt DateTime?
+  completedAt DateTime?
+  cancelledAt DateTime?
+
+  // Notes
+  notes       String?
+
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  @@unique([positionId]) // One position can only have one booking
+  @@index([vikarId])
+  @@index([positionId])
+}
+
+model Review {
+  id        String       @id @default(cuid())
+  schoolId  String
+  school    School       @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  vikarId   String
+  vikar     VikarProfile @relation(fields: [vikarId], references: [id], onDelete: Cascade)
+
+  rating    Int          // 1-5
+  comment   String?
+
+  createdAt DateTime     @default(now())
+
+  @@index([vikarId])
+  @@index([schoolId])
+}
+
+model Notification {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  type      String   // e.g., "NEW_POSITION", "BOOKING_CONFIRMED"
+  title     String
+  message   String
+  link      String?
+
+  isRead    Boolean  @default(false)
+  readAt    DateTime?
+
+  createdAt DateTime @default(now())
+
+  @@index([userId, isRead])
+  @@index([createdAt])
+}
