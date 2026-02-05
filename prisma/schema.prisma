@@ -51,9 +51,11 @@ model User {
   updatedAt     DateTime  @updatedAt
 
   // Relations
-  vikarProfile    VikarProfile?
-  schoolAdmins    SchoolAdmin[]
-  notifications   Notification[]
+  vikarProfile              VikarProfile?
+  schoolAdmins              SchoolAdmin[]
+  notifications             Notification[]
+  conversationParticipants  ConversationParticipant[]
+  sentMessages              Message[]
 
   @@index([email])
 }
@@ -304,4 +306,60 @@ model Notification {
 
   @@index([userId, isRead])
   @@index([createdAt])
+}
+
+model Conversation {
+  id              String   @id @default(cuid())
+
+  // Optional: link to booking/position for context
+  bookingId       String?
+  positionId      String?
+
+  // Metadata
+  lastMessageAt   DateTime?
+
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  // Relations
+  participants    ConversationParticipant[]
+  messages        Message[]
+
+  @@index([lastMessageAt])
+}
+
+model ConversationParticipant {
+  id              String       @id @default(cuid())
+  conversationId  String
+  conversation    Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  userId          String
+  user            User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  // Track read status per user
+  lastReadAt      DateTime?
+
+  joinedAt        DateTime     @default(now())
+
+  @@unique([conversationId, userId])
+  @@index([userId])
+  @@index([conversationId])
+}
+
+model Message {
+  id              String       @id @default(cuid())
+  conversationId  String
+  conversation    Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  senderId        String
+  sender          User         @relation(fields: [senderId], references: [id], onDelete: Cascade)
+
+  content         String       @db.Text
+
+  // Optional: attachments
+  attachmentUrl   String?
+
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+
+  @@index([conversationId, createdAt])
+  @@index([senderId])
 }
