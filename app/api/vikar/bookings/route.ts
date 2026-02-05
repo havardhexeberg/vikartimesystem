@@ -28,6 +28,13 @@ export async function POST(request: Request) {
     // Check if position exists and is available
     const position = await prisma.position.findUnique({
       where: { id: positionId },
+      include: {
+        school: {
+          include: {
+            admins: true,
+          },
+        },
+      },
     })
 
     if (!position) {
@@ -92,8 +99,28 @@ export async function POST(request: Request) {
       return booking
     })
 
-    // TODO: Send notification to school about the booking
-    // TODO: Send confirmation to vikar
+    // Send notification to school admins about the booking
+    const schoolAdminNotifications = position.school.admins.map((admin) => ({
+      userId: admin.userId,
+      type: "BOOKING_RECEIVED",
+      title: "Ny booking mottatt",
+      message: `En vikar har booket oppdraget "${position.title}" den ${position.date.toLocaleDateString("nb-NO")}.`,
+      link: `/school/positions/${position.id}`,
+    }))
+
+    // Send confirmation notification to vikar
+    const vikarNotification = {
+      userId: session.user.id,
+      type: "BOOKING_CONFIRMED",
+      title: "Booking bekreftet",
+      message: `Du har booket oppdraget "${position.title}" hos ${position.school.name} den ${position.date.toLocaleDateString("nb-NO")}.`,
+      link: `/vikar/bookings`,
+    }
+
+    // Create all notifications
+    await prisma.notification.createMany({
+      data: [...schoolAdminNotifications, vikarNotification],
+    })
 
     return NextResponse.json(
       { success: true, booking: result },
